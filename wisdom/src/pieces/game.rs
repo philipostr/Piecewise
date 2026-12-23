@@ -5,29 +5,53 @@ use std::io::{BufWriter, Write};
 use crate::{*, pieces::*};
 
 #[derive(Debug, Deserialize)]
-pub struct Game {
+pub struct YamlGame {
     data: GameData,
     #[serde(default)]
     states: Vec<State>,
     #[serde(default)]
     events: Vec<Event>,
     #[serde(default)]
+    pieces: Vec<YamlPieces>
+}
+
+impl YamlGame {
+    pub fn resolve(self) -> Result<Game, GameReadError> {
+        let states = Rc::new(States::new(self.states));
+        Ok(Game {
+            data: self.data,
+            states: states.clone(),
+            events: self.events,
+            pieces: self.pieces
+                .into_iter()
+                .map(|p| p.resolve(Some(states.clone())))
+                .collect::<Result<Vec<_>, _>>()?
+        })
+    }
+}
+
+pub struct Game {
+    data: GameData,
+    states: Rc<States>,
+    events: Vec<Event>,
     pieces: Vec<Pieces>
 }
 
 impl Game {
     pub fn from_path(path: &str) -> Result<Self, GameReadError> {
-        Ok(serde_saphyr::from_reader(
+        let game: YamlGame = serde_saphyr::from_reader(
             std::fs::File::open(path)?
-        )?)
+        )?;
+
+        Ok(game.resolve()?)
     }
 
-    fn js_load_children(&self) -> String {
+    fn js_load_children(&self) -> Result<String, GameBuildError> {
         let load_fns = self.pieces.iter()
-            .map(|p| format!("{};", p.js_load_call()))
-            .collect::<Vec<_>>();
+            .map(|p| Ok(format!("{};", p.js_load_call()?)))
+            .collect::<Result<Vec<_>, GameBuildError>>()?;
 
-        load_fns.join("\n")
+        Ok(load_fns.join("\n"))
     }
 
     pub fn build(&self, target_dirpath: &str) -> Result<(), GameBuildError> {
@@ -54,41 +78,55 @@ impl Game {
                 .open(&format!("{target_dirpath}/script.js"))?
         );
 
-        let register_states = indent_by(4, self.states.iter()
-            .map(|s: &State| s.js_register())
-            .collect::<Result<Vec<_>, _>>()?
-            .join("\n")
-        );
+        let states = self.states.all_state_names();
+        let (mut state_inits, mut state_subscriptions) = self.states.js_register("game")?;
+        state_inits = indent_by(4, state_inits);
+        state_subscriptions = indent_by(4, state_subscriptions);
+
         let register_events = indent_by(4, self.events.iter()
             .map(|e| e.js_register())
             .collect::<Vec<_>>()
             .join("\n")
         );
         let load_children = {
-            let children_load_calls = self.js_load_children();
+            let children_load_calls = self.js_load_children()?;
             indent_by(4, children_load_calls)
         };
+        let state_funcs = self.states.js_set_funcs("game");
+        let validate_funcs = self.states.js_validate_funcs("game");
         let mut js_load_fn = indoc::formatdoc! {r##"
             function load_Game() {{
-                let inputs = Object.create(null);
                 let slf = {{
                     element: document.querySelector("#Game"),
+                    unloads: [],
                     states: Object.create(null),
                     events: Object.create(null),
                 }};
-                let unloads = []; // Never actually matters, but prevents errors
+                // Lets inner scopes shadow `slf`
+                let slf_old = slf;
+
+                // Needed to not break things
+                let inherited_state_setters = {{}};
+                let inherited_state_snapshots = () => {{ return {{}} }};
+                let state_setters = {{}};
+                let state_snapshots = () => {{ return {{}} }};
 
                 // States
-                {register_states}
+                {state_inits}
 
                 // Events
                 {register_events}
+
+                // State subscriptions
+                {state_subscriptions}
 
                 // Children
                 {load_children}
             }}
 
+            {state_funcs}
 
+            {validate_funcs}
         "##}.trim_end().to_string();
         js_load_fn.push_str("\n\n");
         js_writer.write_all(js_load_fn.as_bytes())?;

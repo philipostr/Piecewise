@@ -2,8 +2,8 @@ use serde::Deserialize;
 
 use crate::{*, pieces::*};
 
-#[derive(Debug, Deserialize)]
-pub struct Layout {
+#[derive(Clone, Debug, Deserialize)]
+pub struct YamlLayout {
     id: String,
     #[serde(default)]
     data: LayoutData,
@@ -12,13 +12,42 @@ pub struct Layout {
     #[serde(default)]
     events: Vec<Event>,
     #[serde(default)]
+    pieces: Vec<YamlPieces>
+}
+
+impl YamlLayout {
+    pub fn resolve(self, inherited_states: Option<Rc<States>>) -> Result<Layout, GameReadError> {
+        let states = Rc::new(match inherited_states {
+            Some(states) => States::new(self.states).with_inherited(states),
+            None => States::new(self.states),
+        });
+
+        Ok(Layout {
+            id: self.id,
+            data: self.data,
+            states: states.clone(),
+            events: self.events,
+            pieces: self.pieces
+                .into_iter()
+                .map(|p| p.resolve(Some(states.clone())))
+                .collect::<Result<_, _>>()?
+        })
+    }
+}
+
+#[derive(Debug)]
+pub struct Layout {
+    id: String,
+    data: LayoutData,
+    states: Rc<States>,
+    events: Vec<Event>,
     pieces: Vec<Pieces>
 }
 
 impl Piece for Layout {
     type Data = LayoutData;
 
-    fn states(&self) -> &[State] {
+    fn states(&self) -> &States {
         &self.states
     }
 
@@ -43,12 +72,12 @@ impl Piece for Layout {
         "div".to_string()
     }
 
-    fn js_load_children(&self) -> Option<String> {
+    fn js_load_children(&self) -> Result<Option<String>, GameBuildError> {
         let load_fns = self.pieces.iter()
-            .map(|p| format!("unloads.push({});", p.js_load_call()))
-            .collect::<Vec<_>>();
+            .map(|p| Ok(format!("slf.unloads.push({});", p.js_load_call()?)))
+            .collect::<Result<Vec<_>, GameBuildError>>()?;
 
-        Some(load_fns.join("\n"))
+        Ok(Some(load_fns.join("\n")))
     }
 
     fn children(&self) -> Option<&[Pieces]> {
@@ -71,18 +100,14 @@ impl From<PlaceX> for String {
     }
 }
 
-#[derive(Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LayoutData {
     place_x: PlaceX,
 }
 
 impl PieceData for LayoutData {
-    fn js_register(&self) -> Result<(String, String), GameReadError> {
-        let mut data_inits = Vec::new();
-
-        data_inits.push(format!("slf.element.style.justifyContent = \"{}\";", String::from(self.place_x)));
-
-        Ok((data_inits.join("\n"), "".to_string()))
+    fn plain_data(&self) -> String {
+        format!("slf.element.style.justifyContent = \"{}\";", String::from(self.place_x))
     }
 }

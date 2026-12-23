@@ -2,8 +2,8 @@ use serde::Deserialize;
 
 use crate::{*, pieces::*};
 
-#[derive(Debug, Deserialize)]
-pub struct Section {
+#[derive(Clone, Debug, Deserialize)]
+pub struct YamlSection {
     id: String,
     #[serde(default)]
     data: SectionData,
@@ -12,13 +12,42 @@ pub struct Section {
     #[serde(default)]
     events: Vec<Event>,
     #[serde(default)]
+    pieces: Vec<YamlPieces>
+}
+
+impl YamlSection {
+    pub fn resolve(self, inherited_states: Option<Rc<States>>) -> Result<Section, GameReadError> {
+        let states = Rc::new(match inherited_states {
+            Some(states) => States::new(self.states).with_inherited(states),
+            None => States::new(self.states),
+        });
+
+        Ok(Section {
+            id: self.id,
+            data: self.data,
+            states: states.clone(),
+            events: self.events,
+            pieces: self.pieces
+                .into_iter()
+                .map(|p| p.resolve(Some(states.clone())))
+                .collect::<Result<Vec<_>, _>>()?
+        })
+    }
+}
+
+#[derive(Debug)]
+pub struct Section {
+    id: String,
+    data: SectionData,
+    states: Rc<States>,
+    events: Vec<Event>,
     pieces: Vec<Pieces>
 }
 
 impl Piece for Section {
     type Data = SectionData;
 
-    fn states(&self) -> &[State] {
+    fn states(&self) -> &States {
         &self.states
     }
 
@@ -43,12 +72,12 @@ impl Piece for Section {
         "div".to_string()
     }
 
-    fn js_load_children(&self) -> Option<String> {
+    fn js_load_children(&self) -> Result<Option<String>, GameBuildError> {
         let load_fns = self.pieces.iter()
-            .map(|p| format!("unloads.push({});", p.js_load_call()))
-            .collect::<Vec<_>>();
+            .map(|p| Ok(format!("unloads.push({});", p.js_load_call()?)))
+            .collect::<Result<Vec<_>, GameBuildError>>()?;
 
-        Some(load_fns.join("\n"))
+        Ok(Some(load_fns.join("\n")))
     }
 
     fn children(&self) -> Option<&[Pieces]> {
@@ -56,11 +85,7 @@ impl Piece for Section {
     }
 }
 
-#[derive(Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize)]
 pub struct SectionData {}
 
-impl PieceData for SectionData {
-    fn js_register(&self) -> Result<(String, String), GameReadError> {
-        Ok(("".to_string(), "".to_string()))
-    }
-}
+impl PieceData for SectionData {}

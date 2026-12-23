@@ -1,9 +1,10 @@
-use indent::indent_by;
+use std::rc::Rc;
+
 use serde::Deserialize;
 
-use crate::{DynamicBindString, DynamicCallbackString, GameReadError};
+use crate::{BindingWithDeps, Callback, CallbackWithParams, DataSetMethod, GameReadError, js_inits_and_subs};
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct State {
     id: String,
@@ -11,81 +12,174 @@ pub struct State {
 }
 
 impl State {
-    pub fn js_register(&self) -> Result<String, GameReadError> {
-        let data_obj = indent_by(4, self.data.as_json_pairs()?);
+    pub fn new(id: &str) -> Self {
+        Self {
+            id: id.to_string(),
+            data: StateData::default(),
+        }
+    }
 
-        let id = &self.id;
-        let compiled_initial_value = self.data.initial_value.compile(crate::SetData::None)?;
-        // We can use unwrap here because the "" key is guaranteed to exist since the compilation passed
-        let initial_value = compiled_initial_value.get("").unwrap();
-
-        Ok(indoc::formatdoc! {r#"
-            slf.states.{id} = State.create({initial_value}, {{
-                {data_obj}
-            }})
-        "#}.trim_end().to_string())
+    pub fn id(&self) -> String {
+        self.id.clone()
     }
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RawStateData {
-    initial_value: DynamicBindString,
-    validate: Option<String>,
+    value: BindingWithDeps,
+    validate: Option<Callback>,
 }
 
 impl From<RawStateData> for StateData {
     fn from(value: RawStateData) -> Self {
         let validate = if let Some(validate) = value.validate {
-            Some(DynamicCallbackString::from(validate)
-                .with_params(vec!["newState".to_string()])
-            )
+            Some(validate.with_params(&vec!["newState".to_string()]))
         } else {
             None
         };
 
         Self {
-            initial_value: value.initial_value,
+            value: value.value,
             validate,
         }
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize)]
 #[serde(from = "RawStateData")]
 pub struct StateData {
-    initial_value: DynamicBindString,
-    validate: Option<DynamicCallbackString>,
+    value: BindingWithDeps,
+    validate: Option<CallbackWithParams>,
 }
 
 impl StateData {
-    fn compile_callback_data(dsc: &DynamicCallbackString, name: &str) -> Result<String, GameReadError> {
-        let value = dsc.compile("")?;
-
-        Ok(format!("{name}: {value}"))
-    }
-
-    fn compile_bind_data(dsc: &DynamicBindString, name: &str) -> Result<String, GameReadError> {
-        let mut compiled = dsc.compile(crate::SetData::None)?;
-        if compiled.len() > 1 {
-            return Err(GameReadError::State(
-                format!("States cannot depend on other states through subscriptions ('{name}')")
-            ))
-        }
-
-        // We can use unwrap() here because the "" key is guaranteed to exist since the compilation passed
-        let value = compiled.remove("").unwrap();
-
-        Ok(format!("{name}: {value}"))
-    }
-
-    fn as_json_pairs(&self) -> Result<String, GameReadError> {
+    fn as_json_pairs(&self, state_id: &str) -> String {
         let mut result = Vec::new();
 
         if let Some(validate) = &self.validate {
-            result.push(Self::compile_callback_data(&validate, "validate")?);
+            let params = validate.params().join(", ");
+            result.push(format!("validate: ({params}) => validate_{state_id}({{...inherited_state_snapshots(), ...state_snapshots()}}, {params})"));
         }
 
-        Ok(result.join(",\n"))
+        result.join(",\n")
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct States {
+    own_states: Vec<State>,
+    inherited_states: Option<Rc<States>>,
+}
+
+impl States {
+    pub fn new(states: Vec<State>) -> Self {
+        Self {
+            own_states: states,
+            inherited_states: None,
+        }
+    }
+
+    pub fn with_inherited(mut self, inherited: Rc<Self>) -> Self {
+        self.inherited_states = Some(inherited);
+        self
+    }
+
+    pub fn push_own_state(&mut self, new_state: State) {
+        self.own_states.push(new_state);
+    }
+
+    pub fn own_states(&self) -> &[State] {
+        &self.own_states
+    }
+
+    pub fn all_state_names(&self) -> Vec<String> {
+        self.own_states
+            .iter()
+            .map(|s| s.id.clone())
+            .chain(self.inherited_states
+                .clone()
+                .map(|s| s.all_state_names())
+                .unwrap_or_default()
+            )
+            .collect()
+    }
+
+    pub fn own_state_names(&self) -> Vec<String> {
+        self.own_states
+            .iter()
+            .map(|s| s.id.clone())
+            .collect()
+    }
+
+    pub fn inherited_state_names(&self) -> Vec<String> {
+        self.inherited_states
+            .clone()
+            .map(|s| s.all_state_names())
+            .unwrap_or_default()
+    }
+
+    pub fn js_register(&self, piece_id: &str) -> Result<(String, String), GameReadError> {
+        let bindings = self.own_states
+            .iter()
+            .map(|s| {
+                let id = s.id();
+                let data_obj = s.data.as_json_pairs(&format!("{id}${piece_id}"));
+                (
+                    s.id.as_str(),
+                    &s.data.value,
+                    DataSetMethod::Custom(Box::new(move |value| {
+                        indoc::formatdoc! {r#"
+                            slf.states.{id} = State.create({value}, {{
+                                {data_obj}
+                            }})
+                        "#}.trim_end().to_string()
+                    }))
+                )
+            })
+            .collect::<Vec<_>>();
+
+        js_inits_and_subs(
+            &bindings,
+            piece_id,
+            "state"
+        )
+    }
+
+    pub fn js_set_funcs(&self, piece_id: &str) -> String {
+        self.own_states
+            .iter()
+            .map(|s| {
+                let name = &s.id;
+                let source = s.data.value.source();
+                indoc::formatdoc! {"
+                    function state_{name}${piece_id}($) {{
+                        {source}
+                    }}
+                "}.trim_end().to_string()
+            })
+            .collect::<Vec<_>>()
+            .join("\n\n")
+    }
+
+    pub fn js_validate_funcs(&self, piece_id: &str) -> String {
+        self.own_states
+            .iter()
+            .filter_map(|s| {
+                if let Some(validate) = &s.data.validate {
+                    let name = &s.id;
+                    let source = validate.source();
+                    let params = validate.params().join(", ");
+                    Some(indoc::formatdoc! {"
+                        function validate_{name}${piece_id}($, {params}) {{
+                            {source}
+                        }}
+                    "}.trim_end().to_string())
+                } else {
+                    None
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n\n")
     }
 }

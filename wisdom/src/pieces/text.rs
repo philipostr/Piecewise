@@ -1,10 +1,9 @@
 use serde::Deserialize;
-use std::collections::HashMap;
 
 use crate::{*, pieces::*};
 
-#[derive(Debug, Deserialize)]
-pub struct Text {
+#[derive(Clone, Debug, Deserialize)]
+pub struct YamlText {
     id: String,
     #[serde(default)]
     data: TextData,
@@ -14,10 +13,34 @@ pub struct Text {
     events: Vec<Event>,
 }
 
+impl YamlText {
+    pub fn resolve(self, inherited_states: Option<Rc<States>>) -> Result<Text, GameReadError> {
+        let states = Rc::new(match inherited_states {
+            Some(states) => States::new(self.states).with_inherited(states),
+            None => States::new(self.states),
+        });
+
+        Ok(Text {
+            id: self.id,
+            data: self.data,
+            states,
+            events: self.events,
+        })
+    }
+}
+
+#[derive(Debug)]
+pub struct Text {
+    id: String,
+    data: TextData,
+    states: Rc<States>,
+    events: Vec<Event>,
+}
+
 impl Piece for Text {
     type Data = TextData;
 
-    fn states(&self) -> &[State] {
+    fn states(&self) -> &States {
         &self.states
     }
 
@@ -43,22 +66,19 @@ impl Piece for Text {
     }
 }
 
-#[derive(Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize)]
 pub struct TextData {
-    text: Option<DynamicBindString>,
+    text: Option<BindingWithDeps>,
 }
 
 impl PieceData for TextData {
-    fn js_register(&self) -> Result<(String, String), GameReadError> {
-        let mut data_inits = Vec::new();
-        let mut bindings = HashMap::new();
+    fn binding_data(&self) -> Vec<(&str, &BindingWithDeps, DataSetMethod)> {
+        let mut bindings = Vec::new();
 
         if let Some(text) = &self.text {
-            compile_bindings(text, &mut data_inits, SetData::Variable("slf.element.innerHTML".to_string()), &mut bindings)?;
+            bindings.push(("text", text, DataSetMethod::Variable("slf.element.innerHTML".to_string())));
         }
 
-        let data_subscriptions = register_subscriptions(bindings);
-
-        Ok((data_inits.join("\n"), data_subscriptions.join("\n\n")))
+        bindings
     }
 }

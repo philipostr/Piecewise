@@ -1,50 +1,74 @@
-export function create(initialValue, data) {
-    var state = initialValue;
-    var stateId = crypto.randomUUID();
+class State {
+    #state;
+    #stateId;
+    #data;
+    #is_inert;
 
-    var snapshot = () => {
-        return state;
+    constructor(initialValue, data, is_inert) {
+        this.#state = initialValue;
+        this.#is_inert = is_inert;
+        if (!is_inert) {
+            this.#data = data;
+            this.#stateId = crypto.randomUUID();
+        }
     }
 
-    var subscribe = (callback) => {
-        let f = (e) => {
-            callback(e.detail.newValue);
-        };
-        document.addEventListener(stateId, f);
-
-        return () => {
-            document.removeEventListener(stateId, f);
-        };
+    snapshot() {
+        return this.#state;
     }
 
-    var mutate = (mutation) => {
-        let newState = mutation(state);
-        if (Object.hasOwn(data, "validate") && !data.validate(newState)) {
+    subscribe(callback) {
+        if (this.#is_inert) {
+            console.error(`Attempt to wrongfully subscribe to inert state: ${this.#state}`);
+            alert(`Attempt to wrongfully subscribe to inert state: ${this.#state}`);
             return;
         }
 
-        let oldState = state;
-        state = newState;
+        let f = (_) => {
+            callback();
+        };
+        document.addEventListener(this.#stateId, f);
         
-        document.dispatchEvent(new CustomEvent(stateId, {
+        return () => {
+            document.removeEventListener(this.#stateId, f);
+        }
+    }
+
+    mutate(newState) {
+        if (this.#is_inert) {
+            console.error(`Attempt to wrongfully subscribe to inert state: ${this.#state}`);
+            alert(`Attempt to wrongfully subscribe to inert state: ${this.#state}`);
+            return;
+        }
+
+        if (Object.hasOwn(this.#data, "validate") && !this.#data.validate(newState)) {
+            return;
+        }
+
+        let oldState = this.#state;
+        this.#state = newState;
+
+        document.dispatchEvent(new CustomEvent(this.#stateId, {
             detail: {
-                newValue: state,
-                oldValue: oldState
+                newState: this.#state,
+                oldState: oldState
             }
         }));
     }
-    
-    return [snapshot, subscribe, mutate];
 }
 
-export function snapshot(state) {
-    return state[0]();
+export function create(initialValue, data) {
+    return new State(initialValue, data, false);
 }
 
-export function subscribe(state, callback) {
-    return state[1](callback);
+// Used to wrap regular stateless values in states, for use in homogeneous collections.
+// An example of this is custom pieces' callback inputs, which internally must be stored
+// as a state to be easily used in bind/callback/state functions alongside actual states,
+// but they cannot be mutated nor subscribed to.
+export function create_inert(value) {
+    return new State(value, {}, true);
 }
 
-export function mutate(state, mutation) {
-    state[2](mutation);
+export function is_state(state) {
+    return state instanceof State;
 }

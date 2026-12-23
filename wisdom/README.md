@@ -22,12 +22,5 @@ TBD
 * Add `vars`: Values that are helpers for the current piece but not accessible by children.
 * Protect states and vars with mutex locks.
 * Improve the efficiency of `Generator` updating (currently just reloads everything always).
-* Only do implicit `inputs` propagation for static subtrees, anything dynamically loaded (custom types) require explicit propagation through `inputs`.
+* Add state `onMutate` data that runs a callback on every mutation.
 * Support default values for unprovided non-required inputs to custom piece types, otherwise `undefined`.
-
-### DSC-related stuff
-* Document the dynamic string context language.
-* Deal with format strings somehow. Currently, any state references to be inline formatted will simply be ignored.
-* Maybe support multi-line mutation callbacks?
-* Just... ignore comments entirely. Less work to do, and it doesn't matter ultimately anwyay.
-* Add `$?` to be able to see the most recent result of `validate()`.

@@ -15,7 +15,6 @@ pub(crate) use state::*;
 pub enum GameReadError {
     Io(std::io::Error),
     SerdeSaphyr(serde_saphyr::Error),
-    DynamicString(String),
     CustomPiece(String),
     State(String),
 }
@@ -37,7 +36,6 @@ impl Display for GameReadError {
         match self {
             Self::Io(e) => e.fmt(f),
             Self::SerdeSaphyr(e) => e.fmt(f),
-            Self::DynamicString(e) => e.fmt(f),
             Self::CustomPiece(e) => e.fmt(f),
             Self::State(e) => e.fmt(f),
         }
@@ -51,7 +49,6 @@ impl GameReadError {
         match self {
             GameReadError::Io(error) => error.to_string(),
             GameReadError::SerdeSaphyr(error) => error.to_string(),
-            GameReadError::DynamicString(error) => error.clone(),
             GameReadError::CustomPiece(error) => error.clone(),
             GameReadError::State(error) => error.clone(),
         }
@@ -65,6 +62,7 @@ impl GameReadError {
 #[derive(Debug)]
 pub enum GameBuildError {
     GameRead(GameReadError),
+    CustomType(String),
     Io(std::io::Error),
 }
 
@@ -84,6 +82,7 @@ impl Display for GameBuildError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::GameRead(e) => e.fmt(f),
+            Self::CustomType(e) => e.fmt(f),
             Self::Io(e) => e.fmt(f),
         }
     }
