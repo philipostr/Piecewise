@@ -1,0 +1,47 @@
+states:
+  - id: number
+    data:
+      value:
+        source: |-
+          return 1;
+        deps: []
+      validate:
+        source: |-
+          return newState <= 10;
+
+data:
+pieces:
+  - Button:
+      id: 1
+      data:
+        text:
+          source: |-
+            return "Another one!";
+          deps: []
+        onclick:
+          source: |-
+            $.set_number($.number + 1);
+  - Layout:
+      id: 1
+      data:
+        placeX: space-evenly
+      pieces:
+        - Generator:
+            id: 1
+            data:
+              index: i
+              list:
+                source: |-
+                  return [...Array($.number)];
+                deps: ["number"]
+            base:
+              Button:
+                id: 2
+                data:
+                  text:
+                    source: |-
+                      return $.i;
+                    deps: []
+                  onclick:
+                    source: |-
+                      alert("Clicked on " + $.i);

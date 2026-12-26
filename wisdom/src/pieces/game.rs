@@ -79,9 +79,7 @@ impl Game {
         );
 
         let states = self.states.all_state_names();
-        let (mut state_inits, mut state_subscriptions) = self.states.js_register("game")?;
-        state_inits = indent_by(4, state_inits);
-        state_subscriptions = indent_by(4, state_subscriptions);
+        let state_inits = indent_by(4, self.states.js_register("game")?);
 
         let register_events = indent_by(4, self.events.iter()
             .map(|e| e.js_register())
@@ -92,6 +90,28 @@ impl Game {
             let children_load_calls = self.js_load_children()?;
             indent_by(4, children_load_calls)
         };
+        let snapshots = indent_by(8, self.states
+            .own_state_names()
+            .iter()
+            .map(|s| {
+                indoc::formatdoc! {r#"
+                    {s}: slf.states.{s}.snapshot(),
+                "#}.trim_end().to_string()
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+        );
+        let mutate_funcs = indent_by(8, self.states
+            .own_state_names()
+            .iter()
+            .map(|s| {
+                indoc::formatdoc! {r#"
+                    set_{s}: (mutation) => slf.states.{s}.mutate(mutation),
+                "#}.trim_end().to_string()
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+        );
         let state_funcs = self.states.js_set_funcs("game");
         let validate_funcs = self.states.js_validate_funcs("game");
         let mut js_load_fn = indoc::formatdoc! {r##"
@@ -105,11 +125,16 @@ impl Game {
                 // Lets inner scopes shadow `slf`
                 let slf_old = slf;
 
-                // Needed to not break things
+                let subscriptions = {{}};
+
                 let inherited_state_setters = {{}};
                 let inherited_state_snapshots = () => {{ return {{}} }};
-                let state_setters = {{}};
-                let state_snapshots = () => {{ return {{}} }};
+                let state_setters = {{
+                    {mutate_funcs}
+                }};
+                let state_snapshots = () => {{ return {{
+                    {snapshots}
+                }} }};
 
                 // States
                 {state_inits}
@@ -117,11 +142,14 @@ impl Game {
                 // Events
                 {register_events}
 
-                // State subscriptions
-                {state_subscriptions}
-
                 // Children
                 {load_children}
+
+                for (const [dep, subs] of Object.entries(subscriptions)) {{
+                    slf.unloads.push(slf.states[dep].subscribe(() => {{
+                        subs.forEach((sub) => sub());
+                    }}))
+                }}
             }}
 
             {state_funcs}

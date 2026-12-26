@@ -288,7 +288,7 @@ impl Piece for CustomPiece {
             .map(|(name, _)| {
                 indoc::formatdoc! {r#"
                     slf.states.{name} = State.create(
-                        bind_{name}${piece_id}(inherited_state_snapshots()),
+                        bind_{name}${piece_id}({{ ...inherited_state_snapshots(), ...state_snapshots() }}),
                         {{}}
                     );
                 "#}.trim_end().to_string()
@@ -313,6 +313,7 @@ impl Piece for CustomPiece {
         let input_subscriptions = indent_by(4, self.data.binding_data()
             .iter()
             .map(|(name, binding, set_method)| binding.js_register_subs(
+                "bind",
                 name, 
                 &self.piece_id(), 
                 set_method,
@@ -362,9 +363,7 @@ impl PieceData for CustomPieceData {
                 let value = indent_by(4, value);
 
                 indoc::formatdoc! {r#"
-                    slf.states.{name}.mutate(() => {{
-                        {value}
-                    }});
+                    slf.states.{name}.mutate({value});
                 "#}.trim_end().to_string()
             }))));
         }

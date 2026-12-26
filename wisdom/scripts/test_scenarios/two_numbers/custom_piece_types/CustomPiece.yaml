@@ -1,0 +1,51 @@
+inputs:
+  - bind:
+      id: initialValue
+      required: true
+  - callback:
+      id: validate
+      params: [newState]
+
+base:
+  Layout:
+    id: MyLayout
+    states:
+      - id: number
+        data:
+          value:
+            source: |-
+              return $.initialValue;
+            deps: [initialValue]
+          validate:
+            source: |-
+              return $.validate(newState);
+    data:
+      placeX: space-evenly
+    pieces:
+      - Button:
+          id: 0
+          data:
+            text:
+              source: |-
+                return "decrement";
+              deps: []
+            onclick:
+              source: |-
+                $.set_number($.number -1);
+      - Text:
+          id: thing
+          data:
+            text:
+              source: |-
+                return $.number;
+              deps: [number]
+      - Button:
+          id: 1
+          data:
+            text:
+              source: |-
+                return "increment";
+              deps: []
+            onclick:
+              source: |-
+                $.set_number($.number + 1);

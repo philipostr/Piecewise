@@ -6,13 +6,12 @@ Wisdom is, in simple terms, the compiler that takes Piecewise game design to a r
 
 TBD
 
-## DSC (Dynamic String Context)
+## Testing
 
-This is the language that a Piecewise game designer uses to implement logic and moving parts in their games. It functions similarly to C# in Unity, GDScript in Godot, Lua in Roblox, etc. It is almost entirely equivalent to JS, but with a few extra pieces of syntax to help the game designer write concise Piecewise-specific code, without the hassle of boilerplate.
-
-### DSC docs
-
-TBD
+To use premade testing scenarios:
+1. `scripts/scenario <scenario>` (Run `scripts/scenario --help` to see the available scenarios)
+2. `cargo run`
+3. Right click `wisdom/dist/index.html` and select `Open with Live Server`
 
 ## Things to improve
 
@@ -24,3 +23,4 @@ TBD
 * Improve the efficiency of `Generator` updating (currently just reloads everything always).
 * Add state `onMutate` data that runs a callback on every mutation.
 * Support default values for unprovided non-required inputs to custom piece types, otherwise `undefined`.
+* Support differentiating init vs. mutate values for states and custom type inputs (if subsequent values depend on previous value)

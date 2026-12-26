@@ -21,24 +21,19 @@ pub use view::*;
 
 use crate::*;
 
-pub(crate) fn js_inits_and_subs(
+pub(crate) fn js_inits(
     bindings: &[(&str, &BindingWithDeps, DataSetMethod)], 
     piece_id: &str,
     js_func_prefix: &str
-) -> Result<(String, String), GameReadError> {
+) -> Result<String, GameReadError> {
     let mut data_inits = Vec::new();
-    let mut data_subscriptions = Vec::new();
-
-    let mut deps = HashSet::new();
 
     for (name, binding, set_method) in bindings {
-        deps.extend(binding.deps());
-
         let init = set_method.js_set(&indoc::formatdoc! {r#"
             {js_func_prefix}_{name}${piece_id}(inherited_state_snapshots())
         "#}.trim_end().to_string());
 
-        let subs = binding.js_register_subs(name, piece_id, &set_method);
+        let subs = binding.js_register_subs(js_func_prefix, name, piece_id, &set_method);
 
         data_inits.push(indoc::formatdoc! {r#"
             {init};
@@ -46,15 +41,7 @@ pub(crate) fn js_inits_and_subs(
         "#}.trim_end().to_string());
     }
 
-    for dep in deps {
-        data_subscriptions.push(indoc::formatdoc! {r#"
-            slf.unloads.push(slf.states.{dep}.subscribe(() => {{
-                subscriptions.{dep}.forEach((sub) => sub());
-            }}))
-        "#}.trim_end().to_string());
-    }
-
-    Ok((data_inits.join(";\n\n"), data_subscriptions.join(";\n")))
+    Ok(data_inits.join(";\n\n"))
 }
 
 pub enum DataSetMethod {
@@ -200,8 +187,8 @@ pub trait PieceData {
         funcs.join("\n\n")
     }
 
-    fn js_register(&self, piece_id: &str) -> Result<(String, String), GameReadError> {
-        let (inits, subs) = js_inits_and_subs(&self.binding_data(), piece_id, "bind")?;
+    fn js_register(&self, piece_id: &str) -> Result<String, GameReadError> {
+        let inits = js_inits(&self.binding_data(), piece_id, "bind")?;
 
         // `js_inits_and_subs` can only receive binding data, so the inits it returns only includes
         // binding data. We must aggregate it with inits for callback data (which don't have subs).
@@ -224,7 +211,7 @@ pub trait PieceData {
             {callback_inits}
         "#}.trim_end().to_string();
 
-        Ok((inits, subs))
+        Ok(inits)
     }
 }
 
@@ -264,13 +251,9 @@ trait Piece {
 
     fn js_load_fn(&self, writer: &mut std::io::BufWriter<std::fs::File>) -> Result<(), GameBuildError> {
         let plain_data = indent_by(4, self.data().plain_data());
-        let (mut data_inits, mut data_subscriptions) = self.data().js_register(&self.piece_id())?;
-        data_inits = indent_by(4, data_inits);
-        data_subscriptions = indent_by(4, data_subscriptions);
+        let data_inits = indent_by(4, self.data().js_register(&self.piece_id())?);
 
-        let (mut state_inits, mut state_subscriptions) = self.states().js_register(&self.piece_id())?;
-        state_inits = indent_by(4, state_inits);
-        state_subscriptions = indent_by(4, state_subscriptions);
+        let state_inits = indent_by(4, self.states().js_register(&self.piece_id())?);
 
         let piece_id = self.piece_id();
         let html_tag = self.html_tag();
@@ -399,12 +382,14 @@ trait Piece {
                 {plain_data}
                 {data_inits}
 
-                // State subscriptions
-                {state_subscriptions}
-                {data_subscriptions}
-
                 // Children
                 {load_children}
+
+                for (const [dep, subs] of Object.entries(subscriptions)) {{
+                    slf.unloads.push(slf.states[dep].subscribe(() => {{
+                        subs.forEach((sub) => sub());
+                    }}))
+                }}
 
                 return () => {{
                     slf.unload();

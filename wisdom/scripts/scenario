@@ -1,0 +1,79 @@
+#!/bin/bash
+
+SCRIPT_DIR="$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")"
+SCENARIOS=("swapping_buttons" "growing_list" "two_numbers")
+
+function help() {
+    echo
+    echo "Usage: scenario [--help|-h]"
+    echo "       scenario --walkthrough|-w"
+    echo "       scenario SCENARIO"
+    echo
+    echo "Available scenarios:"
+    for scenario in "${SCENARIOS[@]}"; do
+        echo "  - $scenario"
+    done
+    echo
+}
+
+function walkthrough() {
+    for scenario in "${SCENARIOS[@]}"; do
+        # Set up scenario
+        build_testing_dir
+        cp -r "${SCRIPT_DIR}/test_scenarios/${scenario}/." "$testing_dir"
+
+        # Run scenario
+        cd "${SCRIPT_DIR}/.."
+        if cargo run > cargo.log 2>&1; then
+            read -n 1 -p "Scenario '$scenario' is ready; verify, then press any button to continue..." && echo
+        else
+            read -n 1 -p "Scenario '$scenario' failed to compile. Read cargo's output in cargo.log, then press any button to continue..." && echo
+        fi
+        cd - > /dev/null
+    done
+
+    echo "All scenarios are complete."
+}
+
+function build_testing_dir() {
+    testing_dir="$SCRIPT_DIR/../testing"
+    rm -rf "$testing_dir"
+    mkdir -p "$testing_dir"
+}
+
+chosen_scenario=""
+while (( $# > 0 )); do
+    arg="$1"
+    case "$arg" in
+        --help | -h)
+            help
+            exit 0
+            ;;
+        --walkthrough | -w)
+            walkthrough
+            exit 0
+            ;;
+        *)
+            chosen_scenario="$arg"
+            break
+            ;;
+    esac
+    shift
+done
+
+if [ "$chosen_scenario" = "" ]; then
+    help
+    exit 0
+fi
+
+for scenario in "${SCENARIOS[@]}"; do
+    if [ "$scenario" = "$chosen_scenario" ]; then
+        build_testing_dir
+        cp -r "${SCRIPT_DIR}/test_scenarios/${chosen_scenario}/." "$testing_dir"
+        exit 0
+    fi
+done
+
+echo "Chosen scenario '$chosen_scenario' is unknown." >&2
+help
+exit 1

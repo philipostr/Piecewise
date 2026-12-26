@@ -1,0 +1,63 @@
+states:
+  - id: order
+    data:
+      value:
+        source: |-
+          return 0;
+        deps: []
+      validate:
+        source: |-
+          return newState == 0 || newState == 1;
+
+data:
+pieces:
+  - View:
+      id: 1
+      data:
+        index:
+          source: |-
+            return $.order;
+          deps: [order]
+      pieces:
+        - Section:
+            id: 1
+            data:
+            pieces:
+              - Text:
+                  id: 1
+                  data:
+                    text:
+                      source: |-
+                        return "I'm on top!";
+                      deps: []
+              - Button:
+                  id: 1
+                  data:
+                    text:
+                      source: |-
+                        return "Click to swap";
+                      deps: []
+                    onclick:
+                      source: |-
+                        $.set_order(1);
+        - Section:
+            id: 2
+            data:
+            pieces:
+              - Button:
+                  id: 2
+                  data:
+                    text:
+                      source: |-
+                        return "Click to swap";
+                      deps: []
+                    onclick:
+                      source: |-
+                        $.set_order(0);
+              - Text:
+                  id: 2
+                  data:
+                    text:
+                      source: |-
+                        return "I'm on the bottom!";
+                      deps: []

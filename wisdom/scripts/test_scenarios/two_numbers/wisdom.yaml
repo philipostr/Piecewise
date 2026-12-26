@@ -1,0 +1,43 @@
+states:
+  - id: factor
+    data:
+      value:
+        source: |-
+          return 0;
+        deps: []
+
+data:
+pieces:
+  - Button:
+      id: multiply
+      data:
+        text:
+          source: |-
+            return "Increase the numbers!";
+          deps: []
+        onclick:
+          source: |-
+            $.set_factor($.factor + 1);
+
+  - Custom: 
+      id: first
+      type: CustomPiece
+      inputs:
+        initialValue:
+          source: |-
+            return 5 + $.factor * 20;
+          deps: [factor]
+        validate:
+          source: |-
+            return newState >= (1 + $.factor * 20) && newState <= (10 + $.factor * 20)
+  - Custom: 
+      id: second
+      type: CustomPiece
+      inputs:
+        initialValue:
+          source: |-
+            return 15 + $.factor * 20;
+          deps: [factor]
+        validate:
+          source: |-
+            return newState >= (11 + $.factor * 20) && newState <= (20 + $.factor * 20)

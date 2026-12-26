@@ -74,7 +74,7 @@ impl Piece for Section {
 
     fn js_load_children(&self) -> Result<Option<String>, GameBuildError> {
         let load_fns = self.pieces.iter()
-            .map(|p| Ok(format!("unloads.push({});", p.js_load_call()?)))
+            .map(|p| Ok(format!("slf.unloads.push({});", p.js_load_call()?)))
             .collect::<Result<Vec<_>, GameBuildError>>()?;
 
         Ok(Some(load_fns.join("\n")))

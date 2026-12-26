@@ -65,7 +65,8 @@ impl BindingWithDeps {
     }
 
     pub fn js_register_subs(
-        &self, 
+        &self,
+        js_func_prefix: &str,
         name: &str, 
         piece_id: &str, 
         set_method: &DataSetMethod,
@@ -73,11 +74,21 @@ impl BindingWithDeps {
         self.deps
             .iter()
             .map(|s| {
-                let set_data = indent_by(4, set_method.js_set(indoc::formatdoc! {r#"
-                    bind_{name}${piece_id}(
-                        {{...inherited_state_snapshots(), ...state_snapshots()}}
-                    )
-                "#}.trim_end()));
+                let set_data = indent_by(4, if js_func_prefix == "state" {
+                    // Don't use `set_method`, which is used to initialize the state. Instead, use the state's
+                    // mutate function directly.
+                    indoc::formatdoc! {r#"
+                        slf.states.{name}.mutate(state_{name}${piece_id}(
+                            {{...inherited_state_snapshots(), ...state_snapshots()}}
+                        ))
+                    "#}.trim_end().to_string()
+                } else {
+                    set_method.js_set(indoc::formatdoc! {r#"
+                        {js_func_prefix}_{name}${piece_id}(
+                            {{...inherited_state_snapshots(), ...state_snapshots()}}
+                        )
+                    "#}.trim_end())
+                });
                 indoc::formatdoc! {r#"
                     (subscriptions.{s} ??= []).push(() => {{
                         {set_data}

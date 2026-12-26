@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use serde::Deserialize;
 
-use crate::{BindingWithDeps, Callback, CallbackWithParams, DataSetMethod, GameReadError, js_inits_and_subs};
+use crate::{BindingWithDeps, Callback, CallbackWithParams, DataSetMethod, GameReadError, js_inits};
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -119,7 +119,7 @@ impl States {
             .unwrap_or_default()
     }
 
-    pub fn js_register(&self, piece_id: &str) -> Result<(String, String), GameReadError> {
+    pub fn js_register(&self, piece_id: &str) -> Result<String, GameReadError> {
         let bindings = self.own_states
             .iter()
             .map(|s| {
@@ -139,7 +139,7 @@ impl States {
             })
             .collect::<Vec<_>>();
 
-        js_inits_and_subs(
+        js_inits(
             &bindings,
             piece_id,
             "state"
