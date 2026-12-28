@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use serde::Deserialize;
 
-use crate::{BindingWithDeps, Callback, CallbackWithParams, DataSetMethod, GameReadError, js_inits};
+use crate::{Binding, BindingWithDeps, Callback, CallbackWithParams, DataSetMethod, GameReadError, js_inits};
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -28,6 +28,7 @@ impl State {
 #[serde(rename_all = "camelCase")]
 struct RawStateData {
     value: BindingWithDeps,
+    initialValue: Option<Binding>,
     validate: Option<Callback>,
 }
 
@@ -41,6 +42,7 @@ impl From<RawStateData> for StateData {
 
         Self {
             value: value.value,
+            initialValue: value.initialValue,
             validate,
         }
     }
@@ -50,6 +52,7 @@ impl From<RawStateData> for StateData {
 #[serde(from = "RawStateData")]
 pub struct StateData {
     value: BindingWithDeps,
+    initialValue: Option<Binding>,
     validate: Option<CallbackWithParams>,
 }
 
@@ -151,9 +154,22 @@ impl States {
             .iter()
             .map(|s| {
                 let name = &s.id;
+                let initial_value = if let Some(initial_value) = &s.data.initialValue {
+                    let source = initial_value.source();
+                    indoc::formatdoc! {r#"
+                        if ($.{name} === undefined) {{
+                            $.{name} = () => {{
+                                {source}
+                            }}();
+                        }}
+                    "#}.trim_end().to_string()
+                } else {
+                    "".to_string()
+                };
                 let source = s.data.value.source();
                 indoc::formatdoc! {"
                     function state_{name}${piece_id}($) {{
+                        {initial_value}
                         {source}
                     }}
                 "}.trim_end().to_string()

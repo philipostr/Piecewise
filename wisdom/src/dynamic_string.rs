@@ -92,7 +92,7 @@ impl BindingWithDeps {
                 indoc::formatdoc! {r#"
                     (subscriptions.{s} ??= []).push(() => {{
                         {set_data}
-                    }})
+                    }});
                 "#}.trim_end().to_string()
             })
             .collect::<Vec<_>>()

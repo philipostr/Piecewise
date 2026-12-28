@@ -23,21 +23,31 @@ pieces:
       id: first
       type: CustomPiece
       inputs:
-        initialValue:
+        value:
           source: |-
             return 5 + $.factor * 20;
           deps: [factor]
-        validate:
+        min:
           source: |-
-            return newState >= (1 + $.factor * 20) && newState <= (10 + $.factor * 20)
+            return 1 + $.factor * 20;
+          deps: [factor]
+        max:
+          source: |-
+            return 10 + $.factor * 20;
+          deps: [factor]
   - Custom: 
       id: second
       type: CustomPiece
       inputs:
-        initialValue:
+        value:
           source: |-
             return 15 + $.factor * 20;
           deps: [factor]
-        validate:
+        min:
           source: |-
-            return newState >= (11 + $.factor * 20) && newState <= (20 + $.factor * 20)
+            return 11 + $.factor * 20;
+          deps: [factor]
+        max:
+          source: |-
+            return 20 + $.factor * 20;
+          deps: [factor]

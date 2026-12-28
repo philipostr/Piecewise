@@ -1,24 +1,25 @@
 inputs:
   - bind:
-      id: initialValue
+      id: value
       required: true
-  - callback:
-      id: validate
-      params: [newState]
+  - bind:
+      id: min
+      required: true
+  - bind:
+      id: max
+      required: true
 
 base:
   Layout:
     id: MyLayout
     states:
-      - id: number
+      - id: diff
         data:
           value:
             source: |-
-              return $.initialValue;
-            deps: [initialValue]
-          validate:
-            source: |-
-              return $.validate(newState);
+              return 0;
+            deps: []
+
     data:
       placeX: space-evenly
     pieces:
@@ -31,14 +32,16 @@ base:
               deps: []
             onclick:
               source: |-
-                $.set_number($.number -1);
+                if ($.value + $.diff > $.min) {
+                  $.set_diff($.diff - 1);
+                }
       - Text:
           id: thing
           data:
             text:
               source: |-
-                return $.number;
-              deps: [number]
+                return $.value + $.diff;
+              deps: [value, diff]
       - Button:
           id: 1
           data:
@@ -48,4 +51,6 @@ base:
               deps: []
             onclick:
               source: |-
-                $.set_number($.number + 1);
+                if ($.value + $.diff < $.max) {
+                  $.set_diff($.diff + 1);
+                }

@@ -23,4 +23,3 @@ To use premade testing scenarios:
 * Improve the efficiency of `Generator` updating (currently just reloads everything always).
 * Add state `onMutate` data that runs a callback on every mutation.
 * Support default values for unprovided non-required inputs to custom piece types, otherwise `undefined`.
-* Support differentiating init vs. mutate values for states and custom type inputs (if subsequent values depend on previous value)

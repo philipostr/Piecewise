@@ -375,6 +375,11 @@ trait Piece {
                     {snapshots}
                 }} }};
 
+                let old_inherited_state_setters = inherited_state_setters;
+                let old_state_setters = state_setters;
+                let old_inherited_state_snapshots = inherited_state_snapshots;
+                let old_state_snapshots = state_snapshots;
+
                 // Events
                 {register_events}
 
